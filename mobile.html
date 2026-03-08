@@ -1,0 +1,1742 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <!-- FIX: Xóa user-scalable=no và maximum-scale=1.0 để Pass Lighthouse & Google Search Console -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ArtFrame/22 : Design Layout</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" xintegrity="sha512-iecdLmaskl7CVkqkXNQ/ZH/XLlvWZOJyj7Yy7tcenmpD1ypASozpmT/E0iPtmFIB46ZmdtAc9eNBvH0H/ZpiBw==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+  <style>
+    :root {
+      --color-bg-base: #0f172a;      /* Nền tối nhất */
+      --color-bg-elevated: #1e293b;  /* Nền panel */
+      --color-bg-surface: #334155;   /* Nền input/button phụ */
+      --color-text-primary: #f1f5f9;
+      --color-text-secondary: #94a3b8;
+      --color-primary: #38bdf8;      /* Xanh dương nhạt */
+      --color-primary-hover: #0ea5e9;
+      --color-border: rgba(148, 163, 184, 0.2);
+      --color-success: #22c55e;
+      --color-error: #ef4444;
+      --color-warning: #f59e0b;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      background: var(--color-bg-base);
+      color: var(--color-text-primary);
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden; /* Chống cuộn toàn trang */
+    }
+
+    /* =========================================
+       CANVAS AREA (Nửa trên)
+       ========================================= */
+    .canvas-container {
+      flex: 1; /* Chiếm phần không gian còn lại (khoảng 50-60%) */
+      position: relative;
+      background: #0f172a;
+      overflow: hidden;
+      touch-action: none; /* Rất quan trọng cho mobile để kéo thả */
+      z-index: 1;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Floating Tools (Nút nổi góc phải) */
+    .floating-tools {
+      position: absolute;
+      bottom: 15px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: row;
+      gap: 6px;
+      z-index: 10;
+      max-width: 95vw;
+      overflow-x: auto;
+      padding: 4px;
+    }
+    .floating-tools::-webkit-scrollbar { display: none; }
+
+    .tool-btn {
+      width: 38px;
+      height: 38px;
+      flex-shrink: 0;
+      border-radius: 8px;
+      background: rgba(51, 65, 85, 0.8);
+      backdrop-filter: blur(4px);
+      border: 1px solid rgba(255,255,255,0.1);
+      color: var(--color-text-primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .tool-btn:active { background: var(--color-primary); color: #0f172a; }
+    .tool-btn:disabled { opacity: 0.3; pointer-events: none; }
+
+    #zoom-indicator {
+      position: absolute;
+      top: 15px; left: 15px;
+      background: rgba(0,0,0,0.6);
+      color: white;
+      padding: 5px 10px; border-radius: 6px;
+      font-size: 12px; pointer-events: none;
+      opacity: 0; transition: opacity 0.3s;
+    }
+
+    /* =========================================
+       BOTTOM CONTROLS (Nửa dưới)
+       ========================================= */
+    .controls-area {
+      height: 50vh; /* Cố định chiều cao nửa dưới */
+      display: flex;
+      flex-direction: column;
+      background: var(--color-bg-elevated);
+      border-top: 1px solid var(--color-border);
+      z-index: 10;
+    }
+
+    /* Tabs Navigation */
+    .tabs-nav {
+      display: flex;
+      background: var(--color-bg-base);
+      border-bottom: 1px solid var(--color-border);
+    }
+
+    .tab-btn {
+      flex: 1;
+      background: none;
+      border: none;
+      padding: 12px 0;
+      color: var(--color-text-secondary);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      border-bottom: 3px solid transparent;
+      transition: all 0.2s;
+    }
+
+    .tab-btn i { font-size: 18px; }
+    .tab-btn.active {
+      color: var(--color-primary);
+      border-bottom-color: var(--color-primary);
+      background: rgba(56, 189, 248, 0.05);
+    }
+
+    /* Panels Container */
+    .panels-container {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      background: var(--color-bg-base);
+    }
+
+    .tab-content { display: none; }
+    .tab-content.active { display: block; animation: fadeIn 0.3s ease; }
+
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* =========================================
+       UI ELEMENTS (Inputs, Buttons, Panels)
+       ========================================= */
+    .panel-card {
+      background: var(--color-bg-elevated);
+      border: 1px solid var(--color-border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+
+    .wall-color-section {
+      margin-top: 16px;
+      border-top: 1px dashed var(--color-border);
+      padding-top: 12px;
+    }
+
+    .wall-color-header {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: none;
+      border: none;
+      padding: 8px 0;
+      color: var(--color-primary);
+      cursor: pointer;
+    }
+
+    .wall-color-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .wall-color-title i {
+      font-size: 14px;
+    }
+
+    .wall-color-chevron {
+      transition: transform 0.2s ease;
+      font-size: 12px;
+    }
+
+    .wall-color-header.open .wall-color-chevron {
+      transform: rotate(180deg);
+    }
+
+    .wall-color-body {
+      margin-top: 8px;
+    }
+
+    .wall-color-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .wall-color-picker {
+      width: 48px;
+      height: 32px;
+      padding: 0;
+      border-radius: 8px;
+      border: 1px solid var(--color-border);
+      background: transparent;
+      cursor: pointer;
+    }
+
+    .section-title {
+      font-size: 13px;
+      text-transform: uppercase;
+      font-weight: 600;
+      margin-bottom: 16px;
+      color: var(--color-text-secondary);
+      letter-spacing: 0.5px;
+    }
+
+    .form-group { margin-bottom: 14px; }
+    .form-label { display: block; font-size: 12px; color: var(--color-text-secondary); margin-bottom: 8px; }
+    .form-control {
+      width: 100%; padding: 12px 14px;
+      background: var(--color-bg-base);
+      border: 1px solid var(--color-border);
+      border-radius: 8px;
+      color: var(--color-text-primary);
+      font-size: 15px;
+      transition: border-color 0.2s;
+    }
+    .form-control:focus { outline: none; border-color: var(--color-primary); }
+    .input-group { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+    .btn {
+      width: 100%; padding: 12px 16px; border: none; border-radius: 8px; font-size: 14px;
+      cursor: pointer; font-weight: 600; display: inline-flex;
+      align-items: center; justify-content: center; gap: 8px;
+      transition: all 0.2s;
+    }
+    .btn-primary { background: var(--color-primary); color: #0f172a; }
+    .btn-primary:active { background: var(--color-primary-hover); transform: scale(0.98); }
+    .btn-secondary { background: var(--color-bg-surface); color: var(--color-text-primary); }
+    .btn-secondary:active { background: #475569; }
+    .btn-danger { background: rgba(239, 68, 68, 0.15); color: #f87171; }
+    
+    .btn-group { display: flex; gap: 10px; }
+    .btn-group .btn { flex: 1; }
+    .btn:disabled { opacity: 0.5; pointer-events: none; }
+
+    /* Toggle Switch */
+    .toggle-row {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 14px; padding: 4px 0;
+    }
+    .toggle-row span { font-size: 14px; font-weight: 500; }
+    
+    .toggle-switch { display: flex; align-items: center; cursor: pointer; }
+    .toggle-switch input { display: none; }
+    .toggle-slider {
+      width: 44px; height: 24px; background: var(--color-bg-surface);
+      border-radius: 24px; position: relative;
+      transition: 0.3s; border: 1px solid var(--color-border);
+    }
+    .toggle-slider::before {
+      content: ""; position: absolute; width: 18px; height: 18px;
+      border-radius: 50%; background: var(--color-text-secondary);
+      top: 2px; left: 2px; transition: 0.3s;
+    }
+    .toggle-switch input:checked + .toggle-slider { background: var(--color-primary); border-color: var(--color-primary); }
+    .toggle-switch input:checked + .toggle-slider::before { transform: translateX(20px); background: #0f172a; }
+
+    /* Dpad Controls */
+    .dpad-container {
+      display: flex;
+      flex-direction: row;
+      gap: 8px;
+      width: 100%;
+      margin: 15px 0;
+    }
+    .dpad-btn {
+      flex: 1;
+      background: var(--color-bg-surface); border: none; border-radius: 8px;
+      color: white; height: 45px; display: flex; align-items: center; justify-content: center;
+      font-size: 18px;
+    }
+    .dpad-btn:active { background: var(--color-primary); color: #000; }
+
+    /* Range Slider */
+    input[type=range] { -webkit-appearance: none; width: 100%; background: transparent; }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none; height: 20px; width: 20px; border-radius: 50%;
+      background: var(--color-primary); margin-top: -8px;
+    }
+    input[type=range]::-webkit-slider-runnable-track {
+      width: 100%; height: 4px; background: var(--color-bg-surface); border-radius: 2px;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="canvas-container" id="canvasContainer">
+    <canvas id="canvas"></canvas>
+    <div id="zoom-indicator">Zoom: 100%</div>
+    
+    <div class="floating-tools">
+      <button class="tool-btn" id="redoBtn" disabled title="Làm lại"><i class="fas fa-redo"></i></button>
+      <button class="tool-btn" id="undoBtn" disabled title="Hoàn tác"><i class="fas fa-undo"></i></button>
+      <button class="tool-btn" id="resetViewBtnMobile" title="Phóng vừa màn hình"><i class="fas fa-expand"></i></button>
+      <button class="tool-btn" id="floatCloneBtn" disabled title="Nhân bản (Copy)"><i class="fas fa-copy"></i></button>
+      <button class="tool-btn" id="floatDeleteBtn" disabled title="Xóa"><i class="fas fa-trash-alt"></i></button>
+      
+      <button class="tool-btn" id="floatNavLeft" disabled title="Sang Trái"><i class="fas fa-arrow-left"></i></button>
+      <button class="tool-btn" id="floatNavUp" disabled title="Lên Trên"><i class="fas fa-arrow-up"></i></button>
+      <button class="tool-btn" id="floatNavDown" disabled title="Xuống Dưới"><i class="fas fa-arrow-down"></i></button>
+      <button class="tool-btn" id="floatNavRight" disabled title="Sang Phải"><i class="fas fa-arrow-right"></i></button>
+    </div>
+  </div>
+
+  <div class="controls-area">
+    
+    <div class="tabs-nav">
+      <button class="tab-btn active" data-target="tab-tuong">
+        <i class="fas fa-border-all"></i><span>Tường</span>
+      </button>
+      <button class="tab-btn" data-target="tab-tinhchinh">
+        <i class="fas fa-sliders-h"></i><span>Tinh chỉnh</span>
+      </button>
+      <button class="tab-btn" data-target="tab-khac">
+        <i class="fas fa-cog"></i><span>Khác</span>
+      </button>
+    </div>
+
+    <div class="panels-container">
+      
+      <div id="tab-tuong" class="tab-content active">
+        <div class="panel-card">
+          <h2 class="section-title">1. Kích thước tường (cm)</h2>
+          <div class="input-group">
+            <div class="form-group">
+              <label class="form-label">Ngang</label>
+              <input type="number" class="form-control" id="wallWidth" value="300" min="50">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Cao</label>
+              <input type="number" class="form-control" id="wallHeight" value="250" min="50">
+            </div>
+          </div>
+          <button class="btn btn-primary" id="updateWallBtn"><i class="fas fa-check"></i> Cập nhật tường</button>
+          
+          <div class="wall-color-section">
+            <button type="button" class="wall-color-header" id="wallColorToggle">
+              <div class="wall-color-title">
+                <i class="fas fa-paint-roller"></i>
+                <span>Tùy chỉnh màu tường</span>
+              </div>
+              <i class="fas fa-chevron-down wall-color-chevron"></i>
+            </button>
+            <div class="wall-color-body" id="wallColorBody" style="display: none;">
+              <div class="form-group">
+                <label class="form-label">Chọn màu trực tiếp</label>
+                <div class="wall-color-row">
+                  <input type="color" id="wallColorPicker" class="wall-color-picker" value="#e2e8f0">
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Mã màu Hex</label>
+                <input type="text" class="form-control" id="wallColorHex" value="#e2e8f0" placeholder="#e2e8f0">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <h2 class="section-title">2. Vật thể đối chứng (Sofa/Kệ)</h2>
+          <div class="toggle-row">
+            <span>Hiển thị vật thể</span>
+            <label class="toggle-switch">
+              <input type="checkbox" id="showFurniture" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+          <div class="input-group">
+            <div class="form-group">
+              <label class="form-label">Rộng (cm)</label>
+              <input type="number" class="form-control" id="furnW" value="200">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Cao (cm)</label>
+              <input type="number" class="form-control" id="furnH" value="80">
+            </div>
+          </div>
+          <div class="form-group" style="margin-top: 10px;">
+            <label class="form-label" style="color: var(--color-primary);">Khoảng cách từ vật thể đến tranh (cm)</label>
+            <div style="display: flex; gap: 8px;">
+              <input type="number" class="form-control" id="furnDist" value="20">
+              <button class="btn btn-primary" id="alignFurnBtn" style="width: auto; white-space: nowrap;">Căn tự động</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-tinhchinh" class="tab-content">
+        
+        <div class="panel-card">
+          <h2 class="section-title"><i class="fas fa-image"></i> Hình ảnh hiển thị</h2>
+          <input type="file" id="imageUpload" accept="image/*" style="display: none;">
+          
+          <div class="btn-group" style="margin-bottom: 16px;">
+            <button class="btn btn-primary" id="uploadBtn"><i class="fas fa-upload"></i> Tải ảnh lên</button>
+            <button class="btn btn-secondary" id="editImgBtn"><i class="fas fa-tools"></i> Chế độ chỉnh ảnh</button>
+          </div>
+
+          <div class="toggle-row" style="background: rgba(0,0,0,0.2); padding: 10px; border-radius: 8px;">
+            <span style="color: var(--color-primary);">1 ảnh tràn nhiều khung</span>
+            <label class="toggle-switch">
+              <input type="checkbox" id="globalImgToggle">
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <div id="imgScaleGroup" style="opacity: 0.5; pointer-events: none; margin-top: 16px;">
+            <div class="toggle-row" style="margin-bottom: 8px;">
+              <span style="font-size: 12px; color: var(--color-text-secondary);">Zoom ảnh</span>
+              <span id="imgScaleVal" style="font-size: 12px;">100%</span>
+            </div>
+            <input type="range" id="imgScaleSlider" min="0.1" max="5" step="0.05" value="1">
+            <div style="margin-top: 16px;">
+              <button class="btn btn-secondary" id="resetImgBtn" style="width: 100%">Reset vị trí ảnh</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel-card" id="editPanel">
+          <h2 class="section-title">Chi tiết khung tranh</h2>
+          
+          <div class="input-group">
+            <div class="form-group">
+              <label class="form-label">Ngang (cm)</label>
+              <input type="number" class="form-control" id="picW">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Cao (cm)</label>
+              <input type="number" class="form-control" id="picH">
+            </div>
+          </div>
+          
+          <div class="btn-group" style="margin-bottom: 16px;">
+            <button class="btn btn-secondary" id="rotateBtn"><i class="fas fa-sync-alt"></i> Xoay khung tranh</button>
+            <button class="btn btn-secondary" id="commonSizeBtn" disabled title="Chỉ bật khi trên tường có duy nhất 1 bức tranh">Kích thước chung</button>
+          </div>
+
+          <div style="border-top: 1px solid var(--color-border); padding-top: 16px; margin-top: 16px;">
+            <div class="form-group" style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
+              <label class="form-label" style="margin:0; white-space: nowrap;">Bước di chuyển (cm):</label>
+              <input type="number" class="form-control" id="moveStep" value="1" min="0.1" step="0.1" style="padding: 6px; text-align: center; width: 80px;">
+            </div>
+            <div class="dpad-container">
+              <button class="dpad-btn" id="navLeft"><i class="fas fa-arrow-left"></i></button>
+              <button class="dpad-btn" id="navUp"><i class="fas fa-arrow-up"></i></button>
+              <button class="dpad-btn" id="navDown"><i class="fas fa-arrow-down"></i></button>
+              <button class="dpad-btn" id="navRight"><i class="fas fa-arrow-right"></i></button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <div id="tab-khac" class="tab-content">
+        <div class="panel-card">
+          <h2 class="section-title">Công cụ hiển thị</h2>
+          
+          <div class="toggle-row" style="background: rgba(56, 189, 248, 0.1); padding: 10px; border-radius: 8px; margin-bottom: 16px;">
+            <span style="color: var(--color-primary);">Di chuyển cả bộ</span>
+            <label class="toggle-switch">
+              <input type="checkbox" id="moveAllGroup">
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <button class="btn btn-secondary" id="centerAllBtn" style="margin-bottom: 16px; width: 100%;">
+            <i class="fas fa-align-center"></i> Tự động căn giữa toàn bộ
+          </button>
+
+          <div class="toggle-row">
+            <span>Hiện thông số trong tranh</span>
+            <label class="toggle-switch">
+              <input type="checkbox" id="showDimensions" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+          <div class="toggle-row">
+            <span>Hiện bảng thông tin tường</span>
+            <label class="toggle-switch">
+              <input type="checkbox" id="showWallInfo" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+          <div class="toggle-row">
+            <span>Đường gióng thông minh (Smart Guide)</span>
+            <label class="toggle-switch">
+              <input type="checkbox" id="smartGuides" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="panel-card" style="margin-bottom: 30px;">
+          <h2 class="section-title">Xuất file ảnh</h2>
+          <div class="btn-group">
+            <button class="btn btn-primary" id="exportJpegBtn">Lưu JPEG</button>
+            <button class="btn btn-primary" id="exportPngBtn">Lưu PNG (Nền trong)</button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    /** --- FIX: CHẶN HÀNH VI ZOOM MẶC ĐỊNH CỦA TRÌNH DUYỆT BẰNG JS --- **/
+    // Mã này thay thế cho việc dùng thẻ meta user-scalable=no
+    document.addEventListener('touchstart', function(e) {
+        if (e.touches.length > 1) { // Nếu chạm từ 2 ngón tay trở lên (Pinch)
+            if (e.cancelable) e.preventDefault(); // Chặn trình duyệt zoom toàn trang
+        }
+    }, { passive: false });
+
+    document.addEventListener('touchmove', function(e) {
+        if (e.touches.length > 1) { // Chặn khi vuốt đa điểm
+            if (e.cancelable) e.preventDefault();
+        }
+    }, { passive: false });
+
+    // Tùy chọn cấm double-tap để zoom (Thường trên iOS cũ)
+    let lastTouchEnd = 0;
+    document.addEventListener('touchend', function(e) {
+        const now = (new Date()).getTime();
+        if (now - lastTouchEnd <= 300) {
+            if (e.cancelable) e.preventDefault();
+        }
+        lastTouchEnd = now;
+    }, { passive: false });
+    /** ------------------------------------------------------------- **/
+
+    /** --- LOGIC TAB ĐIỀU KHIỂN --- **/
+    const tabBtns = document.querySelectorAll('.tab-btn');
+    const tabContents = document.querySelectorAll('.tab-content');
+
+    tabBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        tabBtns.forEach(b => b.classList.remove('active'));
+        tabContents.forEach(c => c.classList.remove('active'));
+        btn.classList.add('active');
+        const targetId = btn.getAttribute('data-target');
+        document.getElementById(targetId).classList.add('active');
+      });
+    });
+
+    /** --- CORE STATE --- **/
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const container = document.getElementById('canvasContainer');
+
+    const app = { w: 300, h: 250, scale: 1, panX: 0, panY: 0 };
+    const MAX_SMART_GUIDE_PICS = 80;
+    const SHADOW_OPACITY = 0.3;
+    const SHADOW_ANGLE_RAD = 135 * Math.PI / 180;
+    const SHADOW_DISTANCE_CM = 1.5;
+    const SHADOW_SIZE_CM = 1.5;
+    let pictures = [];
+    let selectedPic = null;
+    let furniture = { w: 200, h: 80, visible: true, distance: 20 };
+    let wallColor = '#e2e8f0';
+
+    const imgCache = new Map();
+    const imagePool = new Map(); // Lưu base64 theo imageId, tránh lặp lại trong history
+    let isGlobalMaskMode = false;
+    let globalImgData = null; 
+    let isImgEditMode = false;
+    let isDraggingImg = false;
+    let isCommonSizeMode = false;
+    let needsRedraw = true;
+
+    let isDragging = false; 
+    let isPanning = false; 
+    let dragStart = { x: 0, y: 0 };
+    let panStart = { x: 0, y: 0 }; 
+    let initialPositions = new Map(); 
+
+    let pinchStartDist = 0;
+    let pinchStartScale = 1;
+    let pinchStartCenter = { x: 0, y: 0 };
+    let pinchStartPan = { x: 0, y: 0 };
+
+    let showDimensions = true;
+    let showWallInfo = true; 
+    let enableSmartGuides = true;
+    let moveAllGroup = false;
+    let activeGuides = [];
+
+    const history = { stack: [], current: -1, max: 20 }; 
+    let zoomTimeout = null; 
+
+    /* =========================================
+       INITIALIZATION & EVENTS
+       ========================================= */
+    function init() {
+        createPics(1, 50, 70, 0);
+        updateEditPanel(); 
+        
+        window.addEventListener('resize', () => {
+             resizeCanvas();
+             // Giữ nguyên app.scale và panX/panY hiện tại để không reset view của người dùng
+             needsRedraw = true;
+        });
+        resizeCanvas();
+        fitWallToScreen();
+        
+        setupTouchEvents();
+        
+        canvas.addEventListener('mousedown', onMouseDown);
+        window.addEventListener('mousemove', onMouseMove);
+        window.addEventListener('mouseup', onMouseUp);
+        canvas.addEventListener('wheel', onWheel, { passive: false });
+        
+        setupUIControls();
+        requestAnimationFrame(drawLoop);
+        saveState();
+    }
+
+    function resizeCanvas() {
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = container.clientWidth * dpr;
+        canvas.height = container.clientHeight * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function fitWallToScreen() {
+        const pad = 40; 
+        const availableW = container.clientWidth - pad;
+        const availableH = container.clientHeight - pad;
+        
+        const scaleW = availableW / app.w;
+        const scaleH = availableH / app.h;
+        app.scale = Math.min(scaleW, scaleH); 
+        app.baseScale = app.scale; 
+        
+        const wallPixelW = app.w * app.scale;
+        const wallPixelH = app.h * app.scale;
+        
+        app.panX = (container.clientWidth - wallPixelW) / 2;
+        app.panY = (container.clientHeight - wallPixelH) / 2;
+        
+        showZoomLevel();
+        needsRedraw = true;
+    }
+
+    function getPinchDistance(touches) {
+        const dx = touches[0].clientX - touches[1].clientX;
+        const dy = touches[0].clientY - touches[1].clientY;
+        return Math.sqrt(dx * dx + dy * dy);
+    }
+
+    function getPinchCenter(touches) {
+        return {
+            x: (touches[0].clientX + touches[1].clientX) / 2,
+            y: (touches[0].clientY + touches[1].clientY) / 2
+        };
+    }
+
+    function setupTouchEvents() {
+        const getTouchPos = (e) => {
+            const touch = e.touches[0] || e.changedTouches[0];
+            return { clientX: touch.clientX, clientY: touch.clientY };
+        };
+
+        canvas.addEventListener('touchstart', (e) => {
+            if(e.cancelable) e.preventDefault(); 
+            if(e.touches.length === 1) {
+                onMouseDown(getTouchPos(e));
+            } else if (e.touches.length === 2) {
+                pinchStartDist = getPinchDistance(e.touches);
+                pinchStartScale = app.scale;
+                
+                const rect = canvas.getBoundingClientRect();
+                const centerScreen = getPinchCenter(e.touches);
+                pinchStartCenter = {
+                    x: centerScreen.x - rect.left,
+                    y: centerScreen.y - rect.top
+                };
+                pinchStartPan = { x: app.panX, y: app.panY };
+                
+                isDragging = false;
+                isPanning = false;
+                isDraggingImg = false;
+            }
+        }, {passive: false});
+
+        canvas.addEventListener('touchmove', (e) => {
+            if(e.cancelable) e.preventDefault(); 
+            if(e.touches.length === 1 && pinchStartDist === 0) {
+                onMouseMove(getTouchPos(e));
+            } else if (e.touches.length === 2) {
+                const currentDist = getPinchDistance(e.touches);
+                const zoomFactor = currentDist / pinchStartDist;
+                
+                let newScale = pinchStartScale * zoomFactor;
+                if (newScale < 0.1) newScale = 0.1;
+                if (newScale > 10) newScale = 10;
+                
+                app.scale = newScale;
+
+                const rect = canvas.getBoundingClientRect();
+                const currentCenterScreen = getPinchCenter(e.touches);
+                const currentCenterX = currentCenterScreen.x - rect.left;
+                const currentCenterY = currentCenterScreen.y - rect.top;
+
+                const worldX = (pinchStartCenter.x - pinchStartPan.x) / pinchStartScale;
+                const worldY = (pinchStartCenter.y - pinchStartPan.y) / pinchStartScale;
+
+                app.panX = currentCenterX - worldX * app.scale;
+                app.panY = currentCenterY - worldY * app.scale;
+
+                showZoomLevel();
+                needsRedraw = true;
+            }
+        }, {passive: false});
+
+        canvas.addEventListener('touchend', (e) => {
+            if (e.touches.length === 0) {
+                pinchStartDist = 0; 
+                onMouseUp();
+            } else if (e.touches.length === 1) {
+                isDragging = false;
+                isPanning = false;
+                isDraggingImg = false;
+            }
+        });
+    }
+
+    function setupUIControls() {
+        document.getElementById('resetViewBtnMobile').onclick = fitWallToScreen;
+
+        const updateWall = () => { 
+            let w = parseInt(document.getElementById('wallWidth').value);
+            let h = parseInt(document.getElementById('wallHeight').value);
+            app.w = isNaN(w) || w < 50 ? 300 : w; 
+            app.h = isNaN(h) || h < 50 ? 250 : h;
+            document.getElementById('wallWidth').value = app.w;
+            document.getElementById('wallHeight').value = app.h;
+            fitWallToScreen(); saveState();
+        };
+        document.getElementById('updateWallBtn').onclick = updateWall;
+
+        const updateFurn = () => {
+            let fw = parseFloat(document.getElementById('furnW').value);
+            let fh = parseFloat(document.getElementById('furnH').value);
+            let fd = parseFloat(document.getElementById('furnDist').value);
+            
+            furniture.w = isNaN(fw) || fw < 10 ? 200 : fw;
+            furniture.h = isNaN(fh) || fh < 10 ? 80 : fh;
+            furniture.distance = isNaN(fd) ? 20 : fd; 
+            furniture.visible = document.getElementById('showFurniture').checked;
+            
+            document.getElementById('furnW').value = furniture.w;
+            document.getElementById('furnH').value = furniture.h;
+            document.getElementById('furnDist').value = furniture.distance;
+            needsRedraw = true;
+            saveState();
+        };
+        ['furnW', 'furnH', 'furnDist', 'showFurniture'].forEach(id => document.getElementById(id).addEventListener('change', updateFurn));
+        document.getElementById('alignFurnBtn').onclick = () => { updateFurn(); alignArtToFurniture(); };
+
+        document.getElementById('centerAllBtn').onclick = centerAllContent;
+
+        document.getElementById('picW').onchange = updateSelectedSize;
+        document.getElementById('picH').onchange = updateSelectedSize;
+
+        document.getElementById('commonSizeBtn').onclick = () => {
+            if (pictures.length === 1) {
+                isCommonSizeMode = !isCommonSizeMode;
+                updateEditPanel();
+            }
+        };
+
+        document.getElementById('floatCloneBtn').onclick = () => {
+            if (isCommonSizeMode && pictures.length === 1 && selectedPic) {
+                let countStr = prompt("Tạo bộ bao nhiêu tranh? (ví dụ: 3)", "3");
+                if (countStr === null) return; 
+                let count = parseInt(countStr);
+                if (isNaN(count) || count <= 1) {
+                    alert("Số lượng tranh phải lớn hơn 1.");
+                    isCommonSizeMode = false; updateEditPanel(); return;
+                }
+                
+                let gapStr = prompt("Khoảng cách giữa các tranh (cm):", "5");
+                if (gapStr === null) return; 
+                let gap = parseFloat(gapStr) || 0;
+
+                let startX = selectedPic.x;
+                let y = selectedPic.y;
+                let w = selectedPic.w;
+                let h = selectedPic.h;
+                let maxZ = selectedPic.z || 0;
+
+                for (let i = 1; i < count; i++) {
+                    const clone = {
+                        id: Date.now() + i,
+                        z: maxZ + i,
+                        x: startX + i * (w + gap),
+                        y: y,
+                        w: w,
+                        h: h,
+                        locked: false,
+                        imgData: null
+                    };
+                    pictures.push(clone);
+                }
+                
+                isCommonSizeMode = false;
+                centerAllContent();
+                updateEditPanel();
+                saveState();
+            } else {
+                cloneSelectedPic();
+            }
+        };
+        
+        document.getElementById('floatDeleteBtn').onclick = () => {
+            if (isImgEditMode) {
+                if (isGlobalMaskMode) globalImgData = null;
+                else if (selectedPic) selectedPic.imgData = null;
+            } else {
+                if (selectedPic && !selectedPic.locked) {
+                    pictures = pictures.filter(p => p !== selectedPic); 
+                    selectedPic = null; 
+                    
+                    if(pictures.length === 0) {
+                        isGlobalMaskMode = false;
+                        globalImgData = null;
+                    } 
+                }
+            }
+            updateEditPanel(); 
+            needsRedraw = true;
+            saveState();
+        };
+
+        document.getElementById('rotateBtn').onclick = () => {
+            if(!selectedPic) return;
+            [selectedPic.w, selectedPic.h] = [selectedPic.h, selectedPic.w];
+            updateEditPanel(); needsRedraw = true; saveState();
+        };
+
+        const move = (dx, dy) => moveSelection(dx, dy);
+        document.getElementById('navUp').onclick = () => move(0, -1);
+        document.getElementById('navDown').onclick = () => move(0, 1);
+        document.getElementById('navLeft').onclick = () => move(-1, 0);
+        document.getElementById('navRight').onclick = () => move(1, 0);
+
+        document.getElementById('floatNavUp').onclick = () => move(0, -1);
+        document.getElementById('floatNavDown').onclick = () => move(0, 1);
+        document.getElementById('floatNavLeft').onclick = () => move(-1, 0);
+        document.getElementById('floatNavRight').onclick = () => move(1, 0);
+
+        document.getElementById('showDimensions').onchange = (e) => { showDimensions = e.target.checked; needsRedraw = true; };
+        document.getElementById('showWallInfo').onchange = (e) => { showWallInfo = e.target.checked; needsRedraw = true; };
+        document.getElementById('smartGuides').onchange = (e) => enableSmartGuides = e.target.checked;
+        document.getElementById('moveAllGroup').onchange = (e) => {
+            moveAllGroup = e.target.checked;
+            if (moveAllGroup && isImgEditMode) {
+                // Không cho vừa chỉnh ảnh vừa move cả bộ
+                isImgEditMode = false;
+                updateEditPanel();
+            }
+            updateCursor();
+        };
+
+        document.getElementById('uploadBtn').onclick = () => {
+            if (isGlobalMaskMode && pictures.length === 0) { alert('Cần ít nhất 1 bức tranh để tạo set!'); return; }
+            if (!isGlobalMaskMode && !selectedPic) { alert('Vui lòng chọn 1 bức tranh trước!'); return; }
+            document.getElementById('imageUpload').click();
+        };
+
+        document.getElementById('editImgBtn').onclick = () => {
+            isImgEditMode = !isImgEditMode;
+            if (isImgEditMode) {
+                // Bật chỉnh ảnh thì tắt moveAllGroup để tránh xung đột mode
+                moveAllGroup = false;
+                document.getElementById('moveAllGroup').checked = false;
+            }
+            updateEditPanel();
+            needsRedraw = true;
+            saveState();
+            updateCursor();
+        };
+
+        document.getElementById('globalImgToggle').onchange = (e) => {
+            isGlobalMaskMode = e.target.checked;
+            updateEditPanel(); needsRedraw = true; saveState();
+        };
+
+        document.getElementById('imageUpload').onchange = handleFileUpload;
+
+        const imgScaleSlider = document.getElementById('imgScaleSlider');
+        imgScaleSlider.oninput = (e) => {
+            const val = parseFloat(e.target.value);
+            document.getElementById('imgScaleVal').innerText = Math.round(val * 100) + '%';
+            if (isGlobalMaskMode && globalImgData) {
+                globalImgData.scale = globalImgData.baseScale * val;
+            } else if (selectedPic && selectedPic.imgData) {
+                selectedPic.imgData.scale = selectedPic.imgData.baseScale * val;
+            }
+            needsRedraw = true;
+        };
+        imgScaleSlider.onchange = () => saveState();
+
+        document.getElementById('resetImgBtn').onclick = () => {
+            if (isGlobalMaskMode && globalImgData) {
+                globalImgData.offsetX = 0; globalImgData.offsetY = 0; globalImgData.scale = globalImgData.baseScale;
+            } else if (selectedPic && selectedPic.imgData) {
+                selectedPic.imgData.offsetX = 0; selectedPic.imgData.offsetY = 0; selectedPic.imgData.scale = selectedPic.imgData.baseScale;
+            }
+            updateEditPanel(); needsRedraw = true; saveState();
+        };
+
+        document.getElementById('undoBtn').onclick = undo;
+        document.getElementById('redoBtn').onclick = redo;
+        document.getElementById('exportJpegBtn').onclick = () => downloadImage('jpeg');
+        document.getElementById('exportPngBtn').onclick = () => downloadImage('png');
+
+        // Tùy chỉnh màu tường (collapsible)
+        const wallColorToggle = document.getElementById('wallColorToggle');
+        const wallColorBody = document.getElementById('wallColorBody');
+        const wallColorPicker = document.getElementById('wallColorPicker');
+        const wallColorHex = document.getElementById('wallColorHex');
+
+        if (wallColorToggle && wallColorBody && wallColorPicker && wallColorHex) {
+            wallColorToggle.addEventListener('click', () => {
+                const isOpen = wallColorBody.style.display === 'block';
+                wallColorBody.style.display = isOpen ? 'none' : 'block';
+                wallColorToggle.classList.toggle('open', !isOpen);
+            });
+
+            const setWallColor = (value, commit = false) => {
+                wallColor = value;
+                wallColorPicker.value = value;
+                wallColorHex.value = value;
+                needsRedraw = true;
+                if (commit) saveState();
+            };
+
+            wallColorPicker.addEventListener('input', (e) => {
+                const value = e.target.value;
+                wallColorHex.value = value;
+                wallColor = value;
+                needsRedraw = true;
+            });
+            wallColorPicker.addEventListener('change', (e) => {
+                const value = e.target.value;
+                setWallColor(value, true);
+            });
+
+            const normalizeHex = (val) => {
+                let v = (val || '').trim();
+                if (!v) return null;
+                if (v[0] !== '#') v = '#' + v;
+                if (!/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(v)) return null;
+                if (v.length === 4) {
+                    // #RGB -> #RRGGBB
+                    v = '#' + v[1] + v[1] + v[2] + v[2] + v[3] + v[3];
+                }
+                return v.toLowerCase();
+            };
+
+            wallColorHex.addEventListener('blur', () => {
+                const normalized = normalizeHex(wallColorHex.value);
+                if (normalized) {
+                    setWallColor(normalized, true);
+                } else {
+                    // revert về giá trị hợp lệ cuối cùng
+                    wallColorHex.value = wallColor;
+                }
+            });
+        }
+    }
+
+    /* =========================================
+       LOGIC XỬ LÝ ẢNH, CANVAS, XUẤT FILE 
+       ========================================= */
+    function handleFileUpload(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        // Snapshot mode & tranh mục tiêu tại thời điểm chọn file
+        const uploadModeIsGlobal = isGlobalMaskMode;
+        const uploadTargetPicId = selectedPic ? selectedPic.id : null;
+
+        const reader = new FileReader();
+        reader.onload = function(event) {
+            const originalBase64 = event.target.result;
+            const img = new Image();
+            img.onload = function() {
+                const MAX_SIZE = 1080;
+                let targetW = img.width, targetH = img.height;
+                if (targetW > MAX_SIZE || targetH > MAX_SIZE) {
+                    const ratio = Math.min(MAX_SIZE / targetW, MAX_SIZE / targetH);
+                    targetW = Math.round(targetW * ratio); targetH = Math.round(targetH * ratio);
+                }
+                const tempCanvas = document.createElement('canvas');
+                tempCanvas.width = targetW; tempCanvas.height = targetH;
+                const tCtx = tempCanvas.getContext('2d');
+                tCtx.drawImage(img, 0, 0, targetW, targetH);
+                const isPng = file.type === 'image/png';
+                
+                const optimizedBase64 = tempCanvas.toDataURL(isPng ? 'image/png' : 'image/jpeg', isPng ? undefined : 0.75);
+                
+                const finalImg = new Image();
+                finalImg.onload = function() {
+                    imgCache.set(optimizedBase64, finalImg);
+
+                    // Tạo id ảnh và lưu base64 một lần trong imagePool
+                    const imageId = Date.now().toString(36) + Math.random().toString(36).slice(2);
+                    imagePool.set(imageId, optimizedBase64);
+
+                    if (!uploadModeIsGlobal && uploadTargetPicId) {
+                        const targetPic = pictures.find(p => p.id === uploadTargetPicId);
+                        if (targetPic) {
+                            const baseScale = Math.max(targetPic.w / finalImg.width, targetPic.h / finalImg.height);
+                            targetPic.imgData = { imageId, scale: baseScale, baseScale: baseScale, offsetX: 0, offsetY: 0 };
+                        }
+                    } else if (uploadModeIsGlobal && pictures.length > 0) {
+                        pictures.forEach(p => p.imgData = null);
+                        const bounds = getSetBounds();
+                        const baseScale = Math.max((bounds.maxX - bounds.minX) / finalImg.width, (bounds.maxY - bounds.minY) / finalImg.height);
+                        globalImgData = { imageId, scale: baseScale, baseScale: baseScale, offsetX: 0, offsetY: 0 };
+                    }
+                    isImgEditMode = true; updateEditPanel(); needsRedraw = true; saveState();
+                };
+                finalImg.src = optimizedBase64;
+            };
+            img.src = originalBase64;
+        };
+        reader.readAsDataURL(file);
+        e.target.value = ''; 
+    }
+
+    function getSetBounds() {
+        if(pictures.length === 0) return {minX:0, minY:0, maxX:0, maxY:0};
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        pictures.forEach(p => {
+            if (p.x < minX) minX = p.x; if (p.y < minY) minY = p.y;
+            if (p.x + p.w > maxX) maxX = p.x + p.w; if (p.y + p.h > maxY) maxY = p.y + p.h;
+        });
+        return {minX, minY, maxX, maxY};
+    }
+
+    function ensureImageLoaded(base64) {
+        if (!base64) return null;
+        if (imgCache.has(base64)) return imgCache.get(base64);
+        const img = new Image(); img.src = base64; imgCache.set(base64, img);
+        return img; 
+    }
+
+    function getBase64FromImgData(data) {
+        if (!data) return null;
+        return imagePool.get(data.imageId) || null;
+    }
+
+    function cleanupImageCache() {
+        const activeBase64s = new Set();
+
+        if (isGlobalMaskMode && globalImgData) {
+            const b64 = getBase64FromImgData(globalImgData);
+            if (b64) activeBase64s.add(b64);
+        }
+
+        pictures.forEach(p => {
+            if (!isGlobalMaskMode && p.imgData) {
+                const b64 = getBase64FromImgData(p.imgData);
+                if (b64) activeBase64s.add(b64);
+            }
+        });
+
+        for (let key of imgCache.keys()) {
+            if (!activeBase64s.has(key)) {
+                const img = imgCache.get(key);
+                if(img) img.src = ""; 
+                imgCache.delete(key);
+            }
+        }
+    }
+
+    function updateCursor() {
+        if (!canvas) return;
+        if (isImgEditMode) {
+            const hasImg = isGlobalMaskMode ? !!globalImgData : !!(selectedPic && selectedPic.imgData);
+            canvas.style.cursor = hasImg ? 'crosshair' : 'not-allowed';
+        } else if (isPanning) {
+            canvas.style.cursor = 'grabbing';
+        } else {
+            canvas.style.cursor = 'grab';
+        }
+    }
+
+    function toWorld(screenX, screenY) {
+        return { x: (screenX - app.panX) / app.scale, y: (screenY - app.panY) / app.scale };
+    }
+
+    function onWheel(e) {
+        e.preventDefault();
+        const rect = canvas.getBoundingClientRect();
+        const mouseX = e.clientX - rect.left, mouseY = e.clientY - rect.top;
+        const delta = e.deltaY < 0 ? 1 : -1;
+        const zoomIntensity = 0.1;
+        const worldPos = toWorld(mouseX, mouseY);
+        const newScale = app.scale * (1 + delta * zoomIntensity);
+        if (newScale < 0.2 || newScale > 10) return;
+        app.scale = newScale;
+        app.panX = mouseX - worldPos.x * app.scale;
+        app.panY = mouseY - worldPos.y * app.scale;
+        showZoomLevel();
+        needsRedraw = true;
+    }
+
+    function showZoomLevel() {
+        const el = document.getElementById('zoom-indicator');
+        if (!el) return;
+        const pct = app.baseScale ? Math.round((app.scale / app.baseScale) * 100) : Math.round(app.scale * 100);
+        el.innerText = `Zoom: ${pct}%`;
+        el.style.opacity = 1;
+        clearTimeout(zoomTimeout);
+        zoomTimeout = setTimeout(() => el.style.opacity = 0, 1500);
+    }
+
+    function onMouseDown(e) {
+        const rect = canvas.getBoundingClientRect();
+        const mouseX = e.clientX - rect.left, mouseY = e.clientY - rect.top;
+        const m = toWorld(mouseX, mouseY);
+        let clicked = null;
+        const hitList = pictures.map((p, i) => ({p, i})).sort((a, b) => ((b.p.z || 0) - (a.p.z || 0)) || (b.i - a.i)).map(x => x.p);
+
+        for(let p of hitList) {
+            if(m.x >= p.x && m.x <= p.x + p.w && m.y >= p.y && m.y <= p.y + p.h) { clicked = p; break; }
+        }
+
+        if (isImgEditMode) {
+            if (clicked) {
+                isDraggingImg = true; selectPicture(clicked); dragStart = { x: mouseX, y: mouseY }; 
+            } else {
+                isPanning = true; panStart = { x: mouseX, y: mouseY }; selectedPic = null; updateEditPanel();
+            }
+            needsRedraw = true;
+            updateCursor();
+            return;
+        }
+
+        if(clicked) {
+            selectPicture(clicked);
+            if(!clicked.locked) {
+                isDragging = true; dragStart = m; initialPositions.clear();
+                pictures.forEach(p => initialPositions.set(p.id, { x: p.x, y: p.y }));
+            }
+        } else {
+            isPanning = true; panStart = { x: mouseX, y: mouseY }; selectedPic = null; updateEditPanel();
+        }
+        needsRedraw = true;
+        updateCursor();
+    }
+
+    function onMouseMove(e) {
+        const rect = canvas.getBoundingClientRect();
+        const mouseX = e.clientX - rect.left, mouseY = e.clientY - rect.top;
+
+        if (isPanning) {
+            app.panX += (mouseX - panStart.x); app.panY += (mouseY - panStart.y);
+            panStart = { x: mouseX, y: mouseY }; 
+            needsRedraw = true;
+            return;
+        }
+
+        if (isImgEditMode && isDraggingImg) {
+            const dx = (mouseX - dragStart.x) / app.scale, dy = (mouseY - dragStart.y) / app.scale;
+            if (isGlobalMaskMode && globalImgData) { globalImgData.offsetX += dx; globalImgData.offsetY += dy; } 
+            else if (selectedPic && selectedPic.imgData) { selectedPic.imgData.offsetX += dx; selectedPic.imgData.offsetY += dy; }
+            dragStart = { x: mouseX, y: mouseY }; 
+            needsRedraw = true;
+            return;
+        }
+
+        if (isDragging && selectedPic && !isImgEditMode) {
+            const m = toWorld(mouseX, mouseY);
+            const dx = m.x - dragStart.x, dy = m.y - dragStart.y;
+
+            if (moveAllGroup) {
+                pictures.forEach(p => { const init = initialPositions.get(p.id); if(init) { p.x = init.x + dx; p.y = init.y + dy; } });
+                activeGuides = [];
+            } else {
+                const init = initialPositions.get(selectedPic.id); if(!init) return;
+                let newX = init.x + dx, newY = init.y + dy;
+                
+                activeGuides = [];
+                if(enableSmartGuides && pictures.length <= MAX_SMART_GUIDE_PICS) {
+                    const threshold = 10 / app.scale; 
+                    const margin = 50 / app.scale;
+                    const selLeft = newX;
+                    const selRight = newX + selectedPic.w;
+                    const selTop = newY;
+                    const selBottom = newY + selectedPic.h;
+
+                    const edgesX = [newX, newX + selectedPic.w/2, newX + selectedPic.w];
+                    const edgesY = [newY, newY + selectedPic.h/2, newY + selectedPic.h];
+
+                    const targetsX = [{val: app.w/2, type:'center'}];
+                    const targetsY = [{val: app.h/2, type:'center'}];
+                    
+                    pictures.forEach(p => {
+                        if(p === selectedPic) return;
+                        const pLeft = p.x;
+                        const pRight = p.x + p.w;
+                        const pTop = p.y;
+                        const pBottom = p.y + p.h;
+
+                        const overlapY = !(pBottom < selTop - margin || pTop > selBottom + margin);
+                        const overlapX = !(pRight < selLeft - margin || pLeft > selRight + margin);
+
+                        if (overlapY) {
+                            targetsX.push(
+                                {val: p.x, type:'edge'},
+                                {val: p.x + p.w/2, type:'center'},
+                                {val: p.x + p.w, type:'edge'}
+                            );
+                        }
+                        if (overlapX) {
+                            targetsY.push(
+                                {val: p.y, type:'edge'},
+                                {val: p.y + p.h/2, type:'center'},
+                                {val: p.y + p.h, type:'edge'}
+                            );
+                        }
+                    });
+
+                    let snappedX = false;
+                    for(let edge of edgesX) {
+                        for(let t of targetsX) {
+                            if(Math.abs(edge - t.val) < threshold) { 
+                                newX += t.val - edge; 
+                                activeGuides.push({type:'v', x: t.val}); 
+                                snappedX = true; 
+                                break; 
+                            }
+                        }
+                        if (snappedX) break; 
+                    }
+
+                    let snappedY = false;
+                    for(let edge of edgesY) {
+                        for(let t of targetsY) {
+                            if(Math.abs(edge - t.val) < threshold) { 
+                                newY += t.val - edge; 
+                                activeGuides.push({type:'h', y: t.val}); 
+                                snappedY = true; 
+                                break; 
+                            }
+                        }
+                        if (snappedY) break; 
+                    }
+                }
+                selectedPic.x = newX; selectedPic.y = newY;
+            }
+            needsRedraw = true;
+        }
+    }
+
+    function onMouseUp() {
+        if(isDragging) { isDragging = false; activeGuides = []; saveState(); needsRedraw = true; }
+        if(isPanning) { isPanning = false; needsRedraw = true; }
+        if(isDraggingImg) { isDraggingImg = false; saveState(); needsRedraw = true; }
+        updateCursor();
+    }
+
+    function drawImages(targetCtx, wallX, wallY, currentScale, renderList) {
+        if (!renderList || renderList.length === 0) return;
+        if (isGlobalMaskMode && globalImgData) {
+            const base64 = getBase64FromImgData(globalImgData);
+            const img = ensureImageLoaded(base64);
+            if (img && img.complete) {
+                targetCtx.save(); targetCtx.beginPath();
+                renderList.forEach(p => targetCtx.rect(wallX + p.x * currentScale, wallY + p.y * currentScale, p.w * currentScale, p.h * currentScale));
+                targetCtx.clip();
+                const bounds = getSetBounds();
+                const setW = (bounds.maxX - bounds.minX) * currentScale, setH = (bounds.maxY - bounds.minY) * currentScale;
+                const setCX = wallX + (bounds.minX * currentScale) + setW/2, setCY = wallY + (bounds.minY * currentScale) + setH/2;
+                const imgW = img.width * globalImgData.scale * currentScale, imgH = img.height * globalImgData.scale * currentScale;
+                targetCtx.drawImage(img, setCX - imgW/2 + (globalImgData.offsetX * currentScale), setCY - imgH/2 + (globalImgData.offsetY * currentScale), imgW, imgH);
+                targetCtx.restore();
+            }
+        } else if (!isGlobalMaskMode) {
+            renderList.forEach(p => {
+                if (p.imgData) {
+                    const base64 = getBase64FromImgData(p.imgData);
+                    const img = ensureImageLoaded(base64);
+                    if (img && img.complete) {
+                        const px = wallX + p.x * currentScale, py = wallY + p.y * currentScale, pw = p.w * currentScale, ph = p.h * currentScale;
+                        targetCtx.save(); targetCtx.beginPath(); targetCtx.rect(px, py, pw, ph); targetCtx.clip();
+                        const imgW = img.width * p.imgData.scale * currentScale, imgH = img.height * p.imgData.scale * currentScale;
+                        targetCtx.drawImage(img, px + pw/2 - imgW/2 + (p.imgData.offsetX * currentScale), py + ph/2 - imgH/2 + (p.imgData.offsetY * currentScale), imgW, imgH);
+                        targetCtx.restore();
+                    }
+                }
+            });
+        }
+    }
+
+    function drawFrameWithShadow(targetCtx, x, y, w, h, currentScale, fillColor) {
+        const distancePx = SHADOW_DISTANCE_CM * currentScale;
+        const blurPx = SHADOW_SIZE_CM * currentScale;
+        const offsetX = Math.cos(SHADOW_ANGLE_RAD) * distancePx;
+        const offsetY = Math.sin(SHADOW_ANGLE_RAD) * distancePx;
+
+        targetCtx.save();
+        targetCtx.shadowColor = `rgba(0,0,0,${SHADOW_OPACITY})`;
+        targetCtx.shadowBlur = blurPx;
+        targetCtx.shadowOffsetX = offsetX;
+        targetCtx.shadowOffsetY = offsetY;
+        targetCtx.fillStyle = fillColor;
+        targetCtx.fillRect(x, y, w, h);
+        targetCtx.restore();
+    }
+
+    function drawPictureOverlay(p, idx, targetCtx, wallX, wallY, currentScale) {
+        const px = wallX + p.x * currentScale, py = wallY + p.y * currentScale, pw = p.w * currentScale, ph = p.h * currentScale;
+        if(p === selectedPic) {
+            targetCtx.strokeStyle = isImgEditMode ? '#f59e0b' : '#38bdf8'; 
+            targetCtx.lineWidth = 3; targetCtx.strokeRect(px, py, pw, ph);
+        }
+        if(showDimensions) {
+            const hasImg = isGlobalMaskMode && globalImgData || !isGlobalMaskMode && p.imgData;
+            targetCtx.fillStyle = hasImg ? 'rgba(255,255,255,0.8)' : '#000000'; 
+            targetCtx.shadowColor = 'transparent'; targetCtx.shadowBlur = 0;
+            const fontSize = Math.max(12, 5 * currentScale);
+            targetCtx.font = `bold ${fontSize}px sans-serif`;
+            targetCtx.textAlign = 'center'; targetCtx.textBaseline = 'middle';
+            targetCtx.fillText(String(idx + 1).padStart(2, '0'), px + pw/2, py + ph/2 - fontSize/1.2);
+            targetCtx.font = `${fontSize * 0.8}px sans-serif`;
+            targetCtx.fillText(`${Math.round(p.w)}x${Math.round(p.h)}cm`, px + pw/2, py + ph/2 + fontSize/1.2);
+        }
+    }
+
+    function drawLoop() {
+        if (!needsRedraw) {
+            requestAnimationFrame(drawLoop);
+            return;
+        }
+        needsRedraw = false; 
+        
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        const spacing = 50 * app.scale; 
+        const offsetX = app.panX % spacing, offsetY = app.panY % spacing;
+        ctx.beginPath();
+        for (let x = offsetX; x < container.clientWidth; x += spacing) { ctx.moveTo(x, 0); ctx.lineTo(x, container.clientHeight); }
+        for (let y = offsetY; y < container.clientHeight; y += spacing) { ctx.moveTo(0, y); ctx.lineTo(container.clientWidth, y); }
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.03)'; ctx.lineWidth = 1; ctx.stroke();
+
+        const wallX = app.panX, wallY = app.panY, wallW = app.w * app.scale, wallH = app.h * app.scale;
+
+        ctx.shadowColor = 'rgba(0,0,0,0.3)'; ctx.shadowBlur = 15; ctx.shadowOffsetY = 5;
+        ctx.fillStyle = wallColor; ctx.fillRect(wallX, wallY, wallW, wallH);
+        ctx.shadowColor = 'transparent'; ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2; ctx.strokeRect(wallX, wallY, wallW, wallH);
+
+        if (furniture.visible) {
+            const fW = furniture.w * app.scale, fH = furniture.h * app.scale;
+            const fX = wallX + (wallW - fW) / 2, fY = wallY + wallH - fH;
+            ctx.fillStyle = '#c4ced0'; ctx.fillRect(fX, fY, fW, fH);
+            ctx.fillStyle = '#000000'; ctx.font = `bold ${Math.max(12, 5 * app.scale)}px sans-serif`;
+            ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+            ctx.fillText(`Vật thể ${furniture.w}x${furniture.h}cm`, fX + fW/2, fY - (2 * app.scale));
+        }
+
+        const renderList = pictures.map((p, i) => ({p, i})).sort((a, b) => ((a.p.z || 0) - (b.p.z || 0)) || (a.i - b.i)).map(x => x.p);
+        renderList.forEach((p) => {
+            drawFrameWithShadow(
+                ctx,
+                wallX + p.x * app.scale,
+                wallY + p.y * app.scale,
+                p.w * app.scale,
+                p.h * app.scale,
+                app.scale,
+                '#c4ced0'
+            );
+        });
+
+        drawImages(ctx, wallX, wallY, app.scale, renderList);
+
+        renderList.forEach((p) => { if (p !== selectedPic) drawPictureOverlay(p, pictures.indexOf(p), ctx, wallX, wallY, app.scale); });
+        if (selectedPic) drawPictureOverlay(selectedPic, pictures.indexOf(selectedPic), ctx, wallX, wallY, app.scale);
+
+        ctx.beginPath();
+        activeGuides.forEach(g => {
+            if(g.type === 'v') { const gx = wallX + g.x * app.scale; ctx.moveTo(gx, 0); ctx.lineTo(gx, container.clientHeight); } 
+            else { const gy = wallY + g.y * app.scale; ctx.moveTo(0, gy); ctx.lineTo(container.clientWidth, gy); }
+        });
+        ctx.strokeStyle = '#ec4899'; ctx.lineWidth = 1; ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]);
+        
+        drawWallInfoBox(ctx, wallX, wallY, wallW, wallH, app.scale);
+        requestAnimationFrame(drawLoop);
+    }
+
+    function calculateGapInfo() {
+        if (pictures.length < 2) return "--";
+        let gaps = []; 
+        const sorted = [...pictures].sort((a,b) => a.x - b.x);
+        
+        for(let i=0; i<sorted.length; i++) {
+            const p1 = sorted[i]; 
+            let minGapX = Infinity;
+            let minGapY = Infinity;
+            let foundX = false;
+            let foundY = false;
+
+            for(let j=0; j<sorted.length; j++) {
+                if(i === j) continue; const p2 = sorted[j];
+                
+                if (p2.x > p1.x) {
+                    const top = Math.max(p1.y, p2.y), bottom = Math.min(p1.y + p1.h, p2.y + p2.h);
+                    if (bottom > top) { 
+                        const gapX = p2.x - (p1.x + p1.w);
+                        if (gapX >= -0.5 && gapX < minGapX) { minGapX = gapX; foundX = true; }
+                    }
+                }
+                if (p2.y > p1.y) {
+                    const left = Math.max(p1.x, p2.x), right = Math.min(p1.x + p1.w, p2.x + p2.w);
+                    if (right > left) {
+                        const gapY = p2.y - (p1.y + p1.h);
+                        if (gapY >= -0.5 && gapY < minGapY) { minGapY = gapY; foundY = true; }
+                    }
+                }
+            }
+            if(foundX && minGapX < app.w) gaps.push(minGapX);
+            if(foundY && minGapY < app.h) gaps.push(minGapY);
+        }
+        if (gaps.length === 0) return "--";
+        const avg = gaps.reduce((a,b)=>a+b,0)/gaps.length;
+        const min = Math.min(...gaps), max = Math.max(...gaps);
+        if (max - min < 1) return Math.round(avg) + " cm"; 
+        return `${Math.round(min)} - ${Math.round(max)} cm`;
+    }
+
+    function drawWallInfoBox(targetCtx, wX, wY, wW, wH, currentScale) {
+        if (!showWallInfo || pictures.length === 0) return;
+        const bounds = getSetBounds(), setW = Math.round(bounds.maxX - bounds.minX), setH = Math.round(bounds.maxY - bounds.minY);
+        let sizeMap = {}; pictures.forEach(p => { let key = `${Math.round(p.w)}x${Math.round(p.h)}`; sizeMap[key] = (sizeMap[key] || 0) + 1; });
+        let sizeStrings = []; for (let key in sizeMap) sizeStrings.push(`${sizeMap[key]} bức ${key}cm`);
+        
+        let furnDistText = furniture.visible ? `${Math.max(0, Math.round((app.h - furniture.h) - bounds.maxY))} cm` : "--";
+
+        const lines = [
+            { text: `THÔNG SỐ LAYOUT`, bold: true }, { text: `• Tường: ${app.w} x ${app.h} cm` }, { text: `• Set: ${setW} x ${setH} cm` },
+            { text: `• SL: ${pictures.length} bức (${sizeStrings.join(", ")})` }, { text: `• Cách nhau: ${calculateGapInfo()}` }, { text: `• Cách vật thể: ${furnDistText}` }
+        ];
+
+        const fontSizePx = Math.max(10, 4 * currentScale), padding = fontSizePx * 0.8, lineHeight = fontSizePx * 1.5;
+        targetCtx.font = `${fontSizePx}px sans-serif`;
+        let maxW = 0; lines.forEach(l => { targetCtx.font = (l.bold ? `bold ` : `normal `) + `${fontSizePx}px sans-serif`; maxW = Math.max(maxW, targetCtx.measureText(l.text).width); });
+        const boxW = maxW + padding * 2, boxH = lines.length * lineHeight + padding * 1.5, margin = 2 * currentScale;
+        const boxX = wX + margin, boxY = wY + wH - boxH - margin;
+
+        targetCtx.fillStyle = 'rgba(15, 23, 42, 0.85)'; targetCtx.beginPath();
+        if (targetCtx.roundRect) targetCtx.roundRect(boxX, boxY, boxW, boxH, Math.max(4, 2 * currentScale)); else targetCtx.rect(boxX, boxY, boxW, boxH);
+        targetCtx.fill();
+        targetCtx.fillStyle = '#f1f5f9'; targetCtx.textBaseline = 'top'; targetCtx.textAlign = 'left';
+        
+        let currentY = boxY + padding;
+        lines.forEach((l, i) => {
+            targetCtx.font = (l.bold ? `bold ` : `normal `) + `${fontSizePx}px sans-serif`;
+            targetCtx.fillText(l.text, boxX + padding, currentY); currentY += lineHeight; if(i === 0) currentY += padding/2; 
+        });
+    }
+
+    function createPics(num, w, h, gap) {
+        const cols = Math.floor((app.w - gap) / (w + gap)) || 1;
+        const startX = (app.w - (Math.min(num, cols)*w + (Math.min(num, cols)-1)*gap))/2;
+        const rows = Math.ceil(num/cols);
+        const startY = (app.h - (rows*h + (rows-1)*gap))/2;
+        pictures = [];
+        for(let i=0; i<num; i++) pictures.push({ id: Date.now()+i, z: i, x: startX + (i%cols)*(w+gap), y: startY + Math.floor(i/cols)*(h+gap), w: w, h: h, locked: false, imgData: null });
+        updateEditPanel();
+        needsRedraw = true;
+    }
+
+    function moveSelection(dx, dy) {
+        if (!selectedPic || selectedPic.locked) return;
+        let step = parseFloat(document.getElementById('moveStep').value) || 1;
+        selectedPic.x += dx * step; selectedPic.y += dy * step;
+        if(moveAllGroup) pictures.forEach(p => { if(p!==selectedPic) { p.x += dx*step; p.y += dy*step; }});
+        needsRedraw = true;
+        saveState();
+    }
+
+    function updateSelectedSize() {
+        if(selectedPic) {
+            let w = parseFloat(document.getElementById('picW').value) || selectedPic.w;
+            let h = parseFloat(document.getElementById('picH').value) || selectedPic.h;
+            selectedPic.w = w; selectedPic.h = h;
+            document.getElementById('picW').value = w; document.getElementById('picH').value = h;
+            needsRedraw = true;
+            saveState();
+        }
+    }
+
+    function cloneSelectedPic() {
+        if(!selectedPic) return;
+        let maxZ = pictures.reduce((max, p) => Math.max(max, p.z || 0), 0);
+        const clone = { ...selectedPic, id: Date.now(), z: maxZ + 1, x: Math.min(app.w - selectedPic.w, selectedPic.x + 10), y: Math.min(app.h - selectedPic.h, selectedPic.y + 10), imgData: null };
+        pictures.push(clone); selectPicture(clone); saveState();
+    }
+
+    function selectPicture(pic) {
+        selectedPic = pic;
+        if (pic) {
+            let maxZ = pictures.reduce((max, p) => Math.max(max, p.z || 0), 0);
+            if ((pic.z || 0) < maxZ) pic.z = maxZ + 1; 
+        }
+        updateEditPanel();
+        needsRedraw = true;
+    }
+
+    function updateEditPanel() {
+        const panel = document.getElementById('editPanel');
+        
+        const floatCloneBtn = document.getElementById('floatCloneBtn');
+        const floatDeleteBtn = document.getElementById('floatDeleteBtn');
+        const commonSizeBtn = document.getElementById('commonSizeBtn');
+
+        const floatNavUp = document.getElementById('floatNavUp');
+        const floatNavDown = document.getElementById('floatNavDown');
+        const floatNavLeft = document.getElementById('floatNavLeft');
+        const floatNavRight = document.getElementById('floatNavRight');
+
+        if (pictures.length === 1 && selectedPic) {
+            commonSizeBtn.disabled = false;
+        } else {
+            commonSizeBtn.disabled = true;
+            isCommonSizeMode = false; 
+        }
+        
+        if (isCommonSizeMode) {
+            commonSizeBtn.classList.add('btn-primary');
+            commonSizeBtn.classList.remove('btn-secondary');
+        } else {
+            commonSizeBtn.classList.add('btn-secondary');
+            commonSizeBtn.classList.remove('btn-primary');
+        }
+
+        if(selectedPic) {
+            panel.style.opacity = '1'; panel.style.pointerEvents = 'auto';
+            document.getElementById('picW').value = selectedPic.w;
+            document.getElementById('picH').value = selectedPic.h;
+            
+            floatCloneBtn.disabled = false;
+            floatDeleteBtn.disabled = false;
+            
+            floatNavUp.disabled = false;
+            floatNavDown.disabled = false;
+            floatNavLeft.disabled = false;
+            floatNavRight.disabled = false;
+            
+            if (isCommonSizeMode) {
+                floatCloneBtn.style.color = 'var(--color-primary)';
+                floatCloneBtn.style.borderColor = 'var(--color-primary)';
+            } else {
+                floatCloneBtn.style.color = 'var(--color-text-primary)';
+                floatCloneBtn.style.borderColor = 'rgba(255,255,255,0.1)';
+            }
+
+        } else {
+            panel.style.opacity = '0.5'; panel.style.pointerEvents = 'none';
+            document.getElementById('picW').value = ''; 
+            document.getElementById('picH').value = '';
+
+            floatCloneBtn.disabled = true;
+            floatCloneBtn.style.color = 'var(--color-text-primary)';
+            floatCloneBtn.style.borderColor = 'rgba(255,255,255,0.1)';
+            
+            floatNavUp.disabled = true;
+            floatNavDown.disabled = true;
+            floatNavLeft.disabled = true;
+            floatNavRight.disabled = true;
+            
+            if (isImgEditMode && isGlobalMaskMode && globalImgData) {
+                floatDeleteBtn.disabled = false;
+            } else {
+                floatDeleteBtn.disabled = true;
+            }
+        }
+
+        document.getElementById('globalImgToggle').checked = isGlobalMaskMode;
+        document.getElementById('editImgBtn').classList.toggle('btn-primary', isImgEditMode);
+        document.getElementById('editImgBtn').classList.toggle('btn-secondary', !isImgEditMode);
+        
+        const imgScaleGroup = document.getElementById('imgScaleGroup');
+        if (isImgEditMode && (isGlobalMaskMode || (selectedPic && selectedPic.imgData))) {
+            imgScaleGroup.style.opacity = '1'; imgScaleGroup.style.pointerEvents = 'auto';
+            let data = isGlobalMaskMode ? globalImgData : selectedPic.imgData;
+            if(data) { document.getElementById('imgScaleSlider').value = data.scale / data.baseScale; document.getElementById('imgScaleVal').innerText = Math.round((data.scale / data.baseScale) * 100) + '%'; }
+        } else {
+            imgScaleGroup.style.opacity = '0.5'; imgScaleGroup.style.pointerEvents = 'none';
+        }
+    }
+
+    function centerAllContent() {
+        if(!pictures.length) return;
+        let bounds = getSetBounds();
+        const shiftX = (app.w - (bounds.maxX-bounds.minX))/2 - bounds.minX, shiftY = (app.h - (bounds.maxY-bounds.minY))/2 - bounds.minY;
+        pictures.forEach(p=>{ p.x+=shiftX; p.y+=shiftY; }); 
+        needsRedraw = true;
+        saveState();
+    }
+
+    function alignArtToFurniture() {
+        if(!pictures.length || !furniture.visible) return;
+        let lowestY = -Infinity; pictures.forEach(p => { if ((p.y + p.h) > lowestY) lowestY = p.y + p.h; });
+        const shiftY = ((app.h - furniture.h) - furniture.distance) - lowestY;
+        pictures.forEach(p => p.y += shiftY); 
+        needsRedraw = true;
+        saveState();
+    }
+
+    function saveState() {
+        const state = JSON.stringify({ pictures, furniture, w: app.w, h: app.h, isGlobalMaskMode, globalImgData, isImgEditMode, wallColor });
+        if(history.current < history.stack.length-1) history.stack = history.stack.slice(0, history.current+1);
+        history.stack.push(state);
+        if(history.stack.length>history.max) history.stack.shift(); else history.current++;
+        updateUndoBtns();
+        cleanupImageCache(); 
+    }
+    function undo() { if(history.current>0) restoreState(history.stack[--history.current]); updateUndoBtns(); }
+    function redo() { if(history.current<history.stack.length-1) restoreState(history.stack[++history.current]); updateUndoBtns(); }
+    function restoreState(json) {
+        const s = JSON.parse(json);
+        app.w=s.w; app.h=s.h; pictures=s.pictures; furniture=s.furniture; 
+        isGlobalMaskMode = s.isGlobalMaskMode || false; globalImgData = s.globalImgData || null;
+        isImgEditMode = s.isImgEditMode || false;
+        wallColor = s.wallColor || '#e2e8f0';
+        
+        document.getElementById('wallWidth').value=app.w; document.getElementById('wallHeight').value=app.h;
+        document.getElementById('furnW').value=furniture.w; document.getElementById('furnH').value=furniture.h;
+        document.getElementById('furnDist').value=furniture.distance; document.getElementById('showFurniture').checked=furniture.visible;
+        const wallColorPicker = document.getElementById('wallColorPicker');
+        const wallColorHex = document.getElementById('wallColorHex');
+        if (wallColorPicker && wallColorHex) {
+            wallColorPicker.value = wallColor;
+            wallColorHex.value = wallColor;
+        }
+        selectedPic=null; updateEditPanel();
+        needsRedraw = true;
+        cleanupImageCache(); 
+    }
+    function updateUndoBtns() { 
+        document.getElementById('undoBtn').disabled = history.current <= 0; 
+        document.getElementById('redoBtn').disabled = history.current >= history.stack.length - 1; 
+    }
+
+    function downloadImage(type) {
+        const tCanvas = document.createElement('canvas'); const tCtx = tCanvas.getContext('2d');
+        
+        const MAX_EXPORT_SIZE = 2000;
+        const maxWallSide = Math.max(app.w, app.h);
+        const outputScale = Math.min(15, MAX_EXPORT_SIZE / maxWallSide);
+        const scale = outputScale; 
+        
+        tCanvas.width = app.w * scale; tCanvas.height = app.h * scale;
+        
+        if (type === 'jpeg') {
+            tCtx.fillStyle = wallColor; tCtx.fillRect(0,0,tCanvas.width, tCanvas.height);
+            tCtx.strokeStyle = '#cbd5e1'; tCtx.lineWidth = scale * 0.2; tCtx.strokeRect(0,0,tCanvas.width, tCanvas.height);
+        }
+
+        if(furniture.visible) {
+            const fW = furniture.w*scale, fH = furniture.h*scale;
+            tCtx.fillStyle='#c4ced0'; tCtx.fillRect((tCanvas.width-fW)/2, tCanvas.height-fH, fW, fH);
+            tCtx.fillStyle = '#000000'; tCtx.font = `bold ${5 * scale}px sans-serif`; 
+            tCtx.textAlign = 'center'; tCtx.textBaseline = 'bottom';
+            tCtx.fillText(`Vật thể ${furniture.w}x${furniture.h}cm`, (tCanvas.width)/2, tCanvas.height - fH - (2 * scale));
+        }
+
+        const renderList = pictures.map((p, i) => ({p, i})).sort((a, b) => ((a.p.z || 0) - (b.p.z || 0)) || (a.i - b.i)).map(x => x.p);
+
+        if (type === 'jpeg') {
+            renderList.forEach(p => {
+                drawFrameWithShadow(
+                    tCtx,
+                    p.x * scale,
+                    p.y * scale,
+                    p.w * scale,
+                    p.h * scale,
+                    scale,
+                    '#c4ced0'
+                );
+            });
+        } else if (type === 'png') {
+            renderList.forEach(p => tCtx.clearRect(p.x*scale, p.y*scale, p.w*scale, p.h*scale));
+        }
+
+        drawImages(tCtx, 0, 0, scale, renderList);
+        
+        renderList.forEach((p) => {
+            const idx = pictures.indexOf(p), x=p.x*scale, y=p.y*scale, w=p.w*scale, h=p.h*scale;
+            const hasImg = isGlobalMaskMode && globalImgData || !isGlobalMaskMode && p.imgData;
+            if(showDimensions) {
+                tCtx.fillStyle = hasImg ? 'rgba(255,255,255,0.8)' : '#000000'; 
+                tCtx.shadowColor = 'transparent'; tCtx.shadowBlur = 0; 
+                tCtx.font=`bold ${5 * scale}px sans-serif`; tCtx.textAlign='center'; tCtx.textBaseline='middle'; 
+                tCtx.fillText(String(idx + 1).padStart(2, '0'), x+w/2, y+h/2 - (5*scale)/1.2);
+                tCtx.font=`${(5*scale)*0.8}px sans-serif`; tCtx.fillText(`${p.w}x${p.h}cm`, x+w/2, y+h/2 + (5*scale)/1.2);
+            }
+        });
+
+        drawWallInfoBox(tCtx, 0, 0, tCanvas.width, tCanvas.height, scale);
+        const link = document.createElement('a'); link.download = `layout-${app.w}x${app.h}.${type}`;
+        link.href = tCanvas.toDataURL(`image/${type}`); link.click();
+    }
+
+    init();
+  </script>
+</body>
+</html>
